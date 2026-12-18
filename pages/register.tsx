@@ -1,14 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
- // pastikan path ini sesuai struktur proyekmu
 
 export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -16,14 +17,21 @@ export default function Register() {
     e.preventDefault();
     setError(null);
     if (!auth) {
-      setError('Firebase belum dikonfigurasi.');
+      setError('Registrasi akun menggunakan Firebase belum dikonfigurasi.');
       return;
     }
+    if (password.length < 6) {
+      setError('Password minimal 6 karakter.');
+      return;
+    }
+    setIsSubmitting(true);
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      await createUserWithEmailAndPassword(auth, email.trim(), password);
       router.push('/login');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal mendaftar.');
+    } catch {
+      setError('Gagal mendaftarkan akun. Periksa email atau password Anda.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -38,24 +46,31 @@ export default function Register() {
           type="email"
           placeholder="Email"
           value={email}
-          onChange={e => setEmail(e.target.value)}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
           required
           style={{ padding: '0.5rem', fontSize: '1rem' }}
         />
         <input
           type="password"
-          placeholder="Password"
+          placeholder="Password (min. 6 karakter)"
           value={password}
-          onChange={e => setPassword(e.target.value)}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          minLength={6}
           required
           style={{ padding: '0.5rem', fontSize: '1rem' }}
         />
-        <button type="submit" style={{ padding: '0.75rem', fontSize: '1rem' }}>
-          Register
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          style={{ padding: '0.75rem', fontSize: '1rem' }}
+        >
+          {isSubmitting ? 'Memproses...' : 'Register'}
         </button>
       </form>
       <p style={{ marginTop: '1rem' }}>
-        Sudah punya akun? <a href="/login">Login di sini</a>
+        Sudah punya akun? <Link href="/login">Login di sini</Link>
       </p>
     </div>
   );

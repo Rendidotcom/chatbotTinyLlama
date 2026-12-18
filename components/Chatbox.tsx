@@ -2,28 +2,31 @@
 
 import React, { useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
+import { getLocalSessionToken } from '../lib/clientSession';
 
 interface Message {
   text: string;
   sender: 'user' | 'bot';
 }
 
+const MAX_MESSAGE_LENGTH = 4000;
+
 export default function Chatbox() {
   const [messages, setMessages] = useState<Message[]>([
     { text: 'Halo! Apa yang bisa saya bantu?', sender: 'bot' },
   ]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false); // State untuk loading status
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Menyimpan pesan ke Firestore
   const saveMessage = async (text: string, sender: 'user' | 'bot') => {
-    if (!db) return;
+    if (!db || !auth?.currentUser) return;
     try {
       const messagesRef = collection(db, 'messages');
       await addDoc(messagesRef, {
         text,
         sender,
+        userId: auth.currentUser.uid,
         timestamp: serverTimestamp(),
       });
     } catch (error) {
@@ -31,40 +34,84 @@ export default function Chatbox() {
     }
   };
 
-  // Fungsi untuk mengirim pesan
+  const getAuthToken = async (): Promise<string | null> => {
+    if (auth?.currentUser) {
+      return auth.currentUser.getIdToken();
+    }
+    return getLocalSessionToken();
+  };
+
   const handleSendMessage = async () => {
     const trimmedInput = input.trim();
     if (!trimmedInput || isLoading) return;
+    if (trimmedInput.length > MAX_MESSAGE_LENGTH) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          text: `Pesan terlalu panjang (maksimal ${MAX_MESSAGE_LENGTH} karakter).`,
+          sender: 'bot',
+        },
+      ]);
+      return;
+    }
+
+    const token = await getAuthToken();
+    if (!token) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          text: 'Sesi Anda telah berakhir. Silakan login kembali.',
+          sender: 'bot',
+        },
+      ]);
+      return;
+    }
 
     const userMessage: Message = { text: trimmedInput, sender: 'user' };
-    setMessages((prev) => [...prev, userMessage]); // Menambahkan pesan pengguna langsung ke UI
-    setInput(''); // Kosongkan input setelah pesan dikirim
-    setIsLoading(true); // Menandakan bahwa AI sedang memproses
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
 
-    await saveMessage(trimmedInput, 'user'); // Menyimpan pesan pengguna ke Firestore
+    await saveMessage(trimmedInput, 'user');
 
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ message: trimmedInput }),
       });
-      const data = await response.json();
+      const data = (await response.json()) as { text?: string; error?: string };
+
+      if (response.status === 401) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            text: 'Sesi login tidak valid. Silakan keluar dan masuk kembali.',
+            sender: 'bot',
+          },
+        ]);
+        return;
+      }
 
       if (!response.ok) {
-        throw new Error(data.error || 'Gagal mendapatkan jawaban dari Gemini.');
+        throw new Error(data.error || 'Gagal mendapatkan jawaban.');
       }
 
       const text = data.text || 'Maaf, saya tidak dapat memberikan jawaban saat ini.';
       const botMessage: Message = { text, sender: 'bot' };
-      setMessages((prev) => [...prev, botMessage]); // Menambahkan balasan bot ke UI
-      await saveMessage(text, 'bot'); // Menyimpan pesan bot ke Firestore
-    } catch (error) {
-      console.error('Gagal mendapatkan jawaban dari Gemini:', error);
-      const errorMessage: Message = { text: 'Maaf, terjadi kesalahan.', sender: 'bot' };
-      setMessages((prev) => [...prev, errorMessage]); // Menampilkan pesan error dari bot
+      setMessages((prev) => [...prev, botMessage]);
+      await saveMessage(text, 'bot');
+    } catch {
+      const errorMessage: Message = {
+        text: 'Maaf, terjadi kesalahan saat memproses pesan.',
+        sender: 'bot',
+      };
+      setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      setIsLoading(false); // Menandakan bahwa AI sudah selesai memproses
+      setIsLoading(false);
     }
   };
 
@@ -94,6 +141,7 @@ export default function Chatbox() {
           type="text"
           placeholder="Ketik pesan..."
           value={input}
+          maxLength={MAX_MESSAGE_LENGTH}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
         />
