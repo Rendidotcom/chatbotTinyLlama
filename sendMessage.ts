@@ -8,6 +8,7 @@ interface Message {
 }
 
 export async function sendMessage(message: Message) {
+  if (!db) return;
   try {
     const messagesRef = collection(db, 'messages'); // db harus instance Firestore!
     await addDoc(messagesRef, {

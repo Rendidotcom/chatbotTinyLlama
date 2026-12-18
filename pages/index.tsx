@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from 'next/router';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase';
 import Chatbox from '../components/Chatbox';
@@ -14,6 +14,12 @@ export default function Home() {
 
   // Efisienkan pengambilan data atau perubahan status autentikasi
   useEffect(() => {
+    if (!auth) {
+      setPopupOpen(true);
+      setIsUserAuthenticated(true);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) {
         router.push('/login');

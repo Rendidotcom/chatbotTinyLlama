@@ -6,15 +6,21 @@ import { auth } from '../firebase';
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    if (!auth) {
+      setError('Firebase belum dikonfigurasi.');
+      return;
+    }
     try {
       await signInWithEmailAndPassword(auth, email, password);
       router.push('/');
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal login.');
     }
   };
 
@@ -25,6 +31,9 @@ export default function Login() {
         className="bg-white p-8 rounded-2xl shadow-md w-full max-w-sm space-y-4"
       >
         <h2 className="text-2xl font-bold text-center text-gray-800">Login</h2>
+        {error && (
+          <p className="text-sm text-red-600 text-center">{error}</p>
+        )}
         <input
           type="email"
           placeholder="Email"

@@ -3,16 +3,11 @@
 import React, { useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
 interface Message {
   text: string;
   sender: 'user' | 'bot';
 }
-
-// Inisialisasi Gemini API
-const apiKey = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
 
 export default function Chatbox() {
   const [messages, setMessages] = useState<Message[]>([
@@ -23,6 +18,7 @@ export default function Chatbox() {
 
   // Menyimpan pesan ke Firestore
   const saveMessage = async (text: string, sender: 'user' | 'bot') => {
+    if (!db) return;
     try {
       const messagesRef = collection(db, 'messages');
       await addDoc(messagesRef, {
@@ -37,21 +33,29 @@ export default function Chatbox() {
 
   // Fungsi untuk mengirim pesan
   const handleSendMessage = async () => {
-    if (!input.trim() || !genAI) return;
+    const trimmedInput = input.trim();
+    if (!trimmedInput || isLoading) return;
 
-    const userMessage: Message = { text: input, sender: 'user' };
+    const userMessage: Message = { text: trimmedInput, sender: 'user' };
     setMessages((prev) => [...prev, userMessage]); // Menambahkan pesan pengguna langsung ke UI
-    await saveMessage(input, 'user'); // Menyimpan pesan pengguna ke Firestore
     setInput(''); // Kosongkan input setelah pesan dikirim
-
     setIsLoading(true); // Menandakan bahwa AI sedang memproses
 
-    try {
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-pro' });
-      const result = await model.generateContent(input);
-      const response = result.response;
-      const text = response.text(); // Ambil teks balasan dari model
+    await saveMessage(trimmedInput, 'user'); // Menyimpan pesan pengguna ke Firestore
 
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: trimmedInput }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Gagal mendapatkan jawaban dari Gemini.');
+      }
+
+      const text = data.text || 'Maaf, saya tidak dapat memberikan jawaban saat ini.';
       const botMessage: Message = { text, sender: 'bot' };
       setMessages((prev) => [...prev, botMessage]); // Menambahkan balasan bot ke UI
       await saveMessage(text, 'bot'); // Menyimpan pesan bot ke Firestore

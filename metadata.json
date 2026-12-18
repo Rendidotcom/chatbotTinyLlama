@@ -1,0 +1,8 @@
+{
+  "name": "Teman Lama Chatbot",
+  "description": "A Next.js chatbot application with Firebase authentication, Firestore message persistence, and Gemini AI responses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
